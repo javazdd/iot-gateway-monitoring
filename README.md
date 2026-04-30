@@ -110,11 +110,13 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura, Kea DHCP,
 │   ├── datadog-agent/
 │   │   └── datadog.yaml                   # Full agent config
 │   ├── scripts/
-│   │   ├── mqtt-traffic-gen.sh            # MQTT telemetry publisher
-│   │   ├── smb-traffic-gen.sh             # SMB R/W workload generator
-│   │   ├── dhcp-traffic-gen.py            # DHCP DORA cycle simulator
-│   │   └── Dockerfile                     # Container for DHCP simulator
-│   └── crontab.txt                        # Cron schedule for scripts
+│   │   ├── mqtt-traffic-gen.sh            # MQTT telemetry publisher (cron)
+│   │   ├── smb-traffic-gen.sh             # SMB R/W workload generator (containerized)
+│   │   ├── dhcp-traffic-gen.py            # DHCP DORA cycle simulator (containerized)
+│   │   ├── Dockerfile                     # Container image for DHCP simulator
+│   │   └── Dockerfile.smb                 # Container image for SMB simulator
+│   ├── docker-compose.yml                 # One-command scaling for DHCP + SMB
+│   └── crontab.txt                        # Cron schedule for MQTT script
 │
 └── remote-agent-node/                     # Host running advanced DD checks
     └── datadog-agent/
@@ -231,29 +233,24 @@ DD_API_KEY=<key> DD_SITE=datadoghq.com \
   bash -c "$(curl -sL https://install.datadoghq.com/scripts/install_script_agent7.sh)"
 ```
 
-**Deploy traffic scripts**:
+**Deploy MQTT traffic script** (stays as cron — lightweight, doesn't need scaling):
 
 ```bash
 sudo cp scripts/mqtt-traffic-gen.sh /usr/local/bin/
-sudo cp scripts/smb-traffic-gen.sh /usr/local/bin/
-sudo chmod +x /usr/local/bin/mqtt-traffic-gen.sh /usr/local/bin/smb-traffic-gen.sh
+sudo chmod +x /usr/local/bin/mqtt-traffic-gen.sh
 # Install crontab from crontab.txt
 ```
 
-**Deploy DHCP simulator container**:
+**Deploy DHCP + SMB traffic containers** (Docker Compose):
 
 ```bash
-cd scripts/
-sudo docker build -t dhcp-tester .
-sudo docker run -d --name dhcp-tester \
-  --network=host \
-  --restart=unless-stopped \
-  -e KEA_SERVER=192.168.88.87 \
-  -e CYCLE_INTERVAL=30 \
-  dhcp-tester
+cd traffic-generator-node/
+sudo docker compose up -d --scale dhcp-tester=5 --scale smb-tester=3
 ```
 
-> The container uses `--network=host` so it can send/receive DHCP packets on the LAN. It crafts raw DHCP packets (DISCOVER, REQUEST, RELEASE) using Python's `socket` module — no `scapy` dependency needed.
+This builds and starts 5 DHCP simulator workers and 3 SMB workload workers. All containers use `--network=host` so they can communicate directly on the LAN.
+
+> The DHCP simulator crafts raw DHCP packets (DISCOVER, REQUEST, RELEASE) using Python's `socket` module — no `scapy` dependency needed. Each worker uses a staggered start and random MAC addresses to avoid collisions.
 
 ### 3. Remote Agent Node (Windows or Linux)
 
@@ -315,14 +312,56 @@ Sections:
 | **TrueNAS-backed Samba share** | RPi4 uses an SD card. Constant R/W from Samba and traffic tests would cause wear. CIFS-mounting a TrueNAS SSD share solves this. |
 | **Kea in raw socket mode** | UDP socket mode cannot broadcast DHCPOFFER responses (`sendmsg()` returns EACCES). Raw socket mode handles broadcast correctly. |
 | **DHCP simulator in Docker** | Isolates the Python DHCP client. Uses `--network=host` to stay on the LAN L2 segment for broadcast reception. |
+| **Kea shared-network** | The physical interface is on `192.168.88.0/24` but the test pool is `10.99.0.0/16`. A shared-network links both subnets so Kea allocates from the test range without conflicting with real LAN addresses. |
+| **Docker Compose scaling** | DHCP and SMB generators are containerized services that scale with `--scale`. Each replica auto-generates a unique worker ID and tags metrics accordingly. |
 | **DogStatsD bridge script** | Converts shell-accessible service data (curl, smbcontrol, socket queries) into Datadog metrics without needing custom Agent integrations. |
 
 ## Customization
 
 - **IP addresses** — replace `192.168.88.87` (gateway), `192.168.88.215` (traffic gen), `192.168.88.204` (remote agent), `192.168.88.10` (TrueNAS) with your network's addresses.
-- **DHCP pool** — adjust the `pools` range in `kea-dhcp4.conf` to a range that does not conflict with your existing DHCP server.
+- **DHCP pool** — the Kea config uses a `shared-network` with an empty `192.168.88.0/24` subnet (to match the physical interface) and allocates from `10.99.0.0/16` (65,534 addresses). Adjust the pool CIDR if needed.
 - **Virtual devices** — edit `mqtt-traffic-gen.sh` to change the number or type of simulated IoT sensors.
-- **Traffic frequency** — adjust `CYCLE_INTERVAL` for DHCP and the cron intervals for MQTT/SMB.
+- **Traffic frequency** — adjust `CYCLE_INTERVAL` for DHCP (default 5s) and `SMB_INTERVAL` for SMB (default 10s) in `docker-compose.yml`.
+
+## Scaling Traffic Generation
+
+Both DHCP and SMB traffic generators run as Docker Compose services that can be scaled independently:
+
+```bash
+cd traffic-generator-node/
+
+# Scale up: 10 DHCP workers + 5 SMB workers
+sudo docker compose up -d --scale dhcp-tester=10 --scale smb-tester=5
+
+# Scale down
+sudo docker compose up -d --scale dhcp-tester=2 --scale smb-tester=1
+
+# Stop all traffic
+sudo docker compose down
+```
+
+Each worker automatically:
+- Gets a unique `WORKER_ID` derived from its container hostname
+- Tags all DogStatsD metrics with `worker_id:<id>` for per-replica visibility in Datadog
+- Staggers its start time to avoid thundering-herd effects
+- Uses unique temp file names (SMB) and random MAC addresses (DHCP) to avoid collisions
+
+### Environment Variables
+
+| Service | Variable | Default | Description |
+|---------|----------|---------|-------------|
+| dhcp-tester | `KEA_SERVER` | `192.168.88.87` | Kea DHCP server IP |
+| dhcp-tester | `CYCLE_INTERVAL` | `5` | Seconds between DORA cycles |
+| dhcp-tester | `HOLD_TIME` | `1` | Seconds to hold lease before releasing |
+| smb-tester | `SMB_TARGET_1` | `//192.168.88.87/kura-share` | RPi4 Samba share |
+| smb-tester | `SMB_TARGET_2` | `//192.168.88.10/kura-data` | TrueNAS direct share |
+| smb-tester | `SMB_INTERVAL` | `10` | Seconds between R/W cycles |
+| smb-tester | `SMB_USER` | `sysadmin` | SMB authentication user |
+| smb-tester | `SMB_PASS` | — | SMB authentication password |
+
+### DHCP Pool Capacity
+
+The Kea DHCP pool is `10.99.0.0/16` (65,534 addresses) with a 60-second lease lifetime. Since each DHCP worker completes a full DORA+RELEASE cycle in ~1 second and holds the lease for only 1 second, the pool can sustain hundreds of concurrent workers without exhaustion.
 
 ## License
 

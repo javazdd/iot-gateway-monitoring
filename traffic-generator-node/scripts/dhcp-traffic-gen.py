@@ -15,8 +15,10 @@ STATSD_HOST = "127.0.0.1"
 STATSD_PORT = 8125
 KEA_SERVER = os.environ.get("KEA_SERVER", "192.168.88.87")
 IFACE = os.environ.get("IFACE", "ens192")
-CYCLE_INTERVAL = int(os.environ.get("CYCLE_INTERVAL", "30"))
-TAGS = "service:iot-gateway,env:production,location:asheville,source_host:basler-container,target_host:core1plus,app:kea-dhcp"
+CYCLE_INTERVAL = int(os.environ.get("CYCLE_INTERVAL", "5"))
+HOLD_TIME = int(os.environ.get("HOLD_TIME", "1"))
+WORKER_ID = os.environ.get("WORKER_ID", os.environ.get("HOSTNAME", "dhcp-0"))
+TAGS = f"service:iot-gateway,env:production,location:asheville,source_host:basler-container,target_host:core1plus,app:kea-dhcp,worker_id:{WORKER_ID}"
 
 def send_statsd(name, value, mtype, extra_tags=""):
     tags = TAGS
@@ -246,9 +248,8 @@ def dhcp_cycle(cycle_num):
         send_sock.close()
         return
 
-    # Hold lease briefly
-    print(f"  Holding lease for 3 seconds...")
-    time.sleep(3)
+    print(f"  Holding lease for {HOLD_TIME}s...")
+    time.sleep(HOLD_TIME)
 
     # RELEASE (unicast to Kea)
     t2 = time.time()
@@ -267,9 +268,11 @@ def dhcp_cycle(cycle_num):
     send_sock.close()
 
 if __name__ == "__main__":
-    print(f"DHCP Traffic Simulator")
-    print(f"  Target: {KEA_SERVER}  Interface: {IFACE}  Interval: {CYCLE_INTERVAL}s")
+    print(f"DHCP Traffic Simulator  [worker={WORKER_ID}]")
+    print(f"  Target: {KEA_SERVER}  Interval: {CYCLE_INTERVAL}s  Hold: {HOLD_TIME}s")
     print(f"  DogStatsD: {STATSD_HOST}:{STATSD_PORT}")
+    random.seed()
+    time.sleep(random.uniform(0, min(CYCLE_INTERVAL, 3)))
 
     cycle = 0
     while True:

@@ -1,0 +1,7 @@
+FROM debian:bookworm-slim
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends smbclient netcat-openbsd gawk coreutils && \
+    rm -rf /var/lib/apt/lists/*
+COPY smb-traffic-gen.sh /opt/smb-traffic-gen.sh
+RUN chmod +x /opt/smb-traffic-gen.sh
+CMD ["/opt/smb-traffic-gen.sh"]

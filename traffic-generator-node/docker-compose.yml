@@ -1,0 +1,29 @@
+# Scale traffic generation with:
+#   docker compose up -d --scale dhcp-tester=10 --scale smb-tester=5
+#   docker compose up -d --scale dhcp-tester=2 --scale smb-tester=1
+#   docker compose down
+
+services:
+  dhcp-tester:
+    build:
+      context: scripts
+      dockerfile: Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - KEA_SERVER=192.168.88.87
+      - CYCLE_INTERVAL=5
+      - HOLD_TIME=1
+
+  smb-tester:
+    build:
+      context: scripts
+      dockerfile: Dockerfile.smb
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - SMB_USER=sysadmin
+      - SMB_PASS=1234567890#@!
+      - SMB_TARGET_1=//192.168.88.87/kura-share
+      - SMB_TARGET_2=//192.168.88.10/kura-data
+      - SMB_INTERVAL=10
