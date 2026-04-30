@@ -1,0 +1,13 @@
+# Kea DHCP server log collection
+# Kea logs to journald via systemd, so we use the journald input
+# and filter to the kea-dhcp4-server.service unit.
+
+logs:
+  - type: journald
+    source: kea-dhcp4
+    service: kea-dhcp
+    include_units:
+      - kea-dhcp4-server.service
+    tags:
+      - app:kea-dhcp
+      - component:dhcpv4

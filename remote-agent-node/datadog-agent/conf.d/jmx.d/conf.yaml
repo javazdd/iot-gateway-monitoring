@@ -1,0 +1,124 @@
+# Remote JMX check — collects Eclipse Kura JVM metrics over the network.
+# The IoT agent on the gateway cannot run JMX checks, so a remote full
+# agent performs them by connecting to the JMX port exposed on the gateway.
+# Requires Java (OpenJDK 11+) installed on this host.
+
+init_config:
+
+instances:
+  - host: 192.168.88.87
+    port: 9010
+    name: eclipse_kura_jmx
+    tags:
+      - service:eclipse-kura
+      - target_host:core1plus
+      - check_source:remote
+      - env:production
+      - location:asheville
+
+    conf:
+      - include:
+          domain: java.lang
+          type: Memory
+          attribute:
+            HeapMemoryUsage.used:
+              alias: jvm.heap_memory.used
+              metric_type: gauge
+            HeapMemoryUsage.max:
+              alias: jvm.heap_memory.max
+              metric_type: gauge
+            HeapMemoryUsage.committed:
+              alias: jvm.heap_memory.committed
+              metric_type: gauge
+            NonHeapMemoryUsage.used:
+              alias: jvm.non_heap_memory.used
+              metric_type: gauge
+            NonHeapMemoryUsage.committed:
+              alias: jvm.non_heap_memory.committed
+              metric_type: gauge
+
+      - include:
+          domain: java.lang
+          type: Threading
+          attribute:
+            ThreadCount:
+              alias: jvm.thread.count
+              metric_type: gauge
+            DaemonThreadCount:
+              alias: jvm.thread.daemon_count
+              metric_type: gauge
+            PeakThreadCount:
+              alias: jvm.thread.peak_count
+              metric_type: gauge
+
+      - include:
+          domain: java.lang
+          type: ClassLoading
+          attribute:
+            LoadedClassCount:
+              alias: jvm.class.loaded_count
+              metric_type: gauge
+
+      - include:
+          domain: java.lang
+          type: GarbageCollector
+          attribute:
+            CollectionCount:
+              alias: jvm.gc.collection_count
+              metric_type: monotonic_count
+            CollectionTime:
+              alias: jvm.gc.collection_time
+              metric_type: monotonic_count
+
+      - include:
+          domain: java.lang
+          type: Runtime
+          attribute:
+            Uptime:
+              alias: jvm.runtime.uptime
+              metric_type: gauge
+
+      - include:
+          domain: java.lang
+          type: OperatingSystem
+          attribute:
+            OpenFileDescriptorCount:
+              alias: jvm.os.open_file_descriptors
+              metric_type: gauge
+            SystemCpuLoad:
+              alias: jvm.os.system_cpu_load
+              metric_type: gauge
+            ProcessCpuLoad:
+              alias: jvm.os.process_cpu_load
+              metric_type: gauge
+            FreePhysicalMemorySize:
+              alias: jvm.os.free_physical_memory
+              metric_type: gauge
+            SystemLoadAverage:
+              alias: jvm.os.system_load_average
+              metric_type: gauge
+
+      - include:
+          domain: java.lang
+          type: MemoryPool
+          attribute:
+            Usage.used:
+              alias: jvm.memory_pool.used
+              metric_type: gauge
+            Usage.max:
+              alias: jvm.memory_pool.max
+              metric_type: gauge
+            Usage.committed:
+              alias: jvm.memory_pool.committed
+              metric_type: gauge
+
+      - include:
+          domain: java.nio
+          type: BufferPool
+          attribute:
+            Count:
+              alias: jvm.buffer_pool.count
+              metric_type: gauge
+            MemoryUsed:
+              alias: jvm.buffer_pool.memory_used
+              metric_type: gauge

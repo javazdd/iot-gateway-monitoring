@@ -1,0 +1,22 @@
+# Remote HTTP check — verifies the Eclipse Kura web UI is responding
+# and monitors TLS certificate expiration.
+
+init_config:
+
+instances:
+  - name: kura_web_ui
+    url: https://192.168.88.87:443
+    method: GET
+    timeout: 10
+    tls_verify: false
+    http_response_status_code: "200,301,302"
+    collect_response_time: true
+    check_certificate_expiration: true
+    days_warning: 30
+    days_critical: 7
+    tags:
+      - service:eclipse-kura
+      - target_host:core1plus
+      - check_source:remote
+      - env:production
+      - location:asheville

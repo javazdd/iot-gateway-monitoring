@@ -1,0 +1,16 @@
+# Datadog Full Agent — Traffic Generator Node
+# This host runs the full Datadog agent which receives DogStatsD
+# metrics (UDP 8125) from the traffic generation scripts and the
+# DHCP simulator container.
+
+api_key: <YOUR_DD_API_KEY>
+site: datadoghq.com
+
+logs_enabled: true
+dogstatsd_non_local_traffic: true
+
+tags:
+  - service:iot-gateway
+  - env:production
+  - location:asheville
+  - role:traffic-generator

@@ -1,0 +1,31 @@
+# Samba log collection
+# Collects logs from smbd (file serving), nmbd (NetBIOS), and
+# per-client logs (log.<client>) while excluding duplicates.
+
+logs:
+  - type: file
+    path: /var/log/samba/log.smbd
+    service: samba
+    source: samba
+    tags:
+      - app:samba
+      - component:smbd
+
+  - type: file
+    path: /var/log/samba/log.nmbd
+    service: samba
+    source: samba
+    tags:
+      - app:samba
+      - component:nmbd
+
+  - type: file
+    path: /var/log/samba/log.*
+    service: samba
+    source: samba
+    tags:
+      - app:samba
+      - component:client-logs
+    exclude_paths:
+      - /var/log/samba/log.smbd
+      - /var/log/samba/log.nmbd

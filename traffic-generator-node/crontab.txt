@@ -1,0 +1,9 @@
+# Traffic generator crontab (sudo crontab -e)
+# MQTT telemetry every 30 seconds
+* * * * * /usr/local/bin/mqtt-traffic-gen.sh
+* * * * * sleep 30 && /usr/local/bin/mqtt-traffic-gen.sh
+
+# SMB read/write workload every 2 minutes
+*/2 * * * * /usr/local/bin/smb-traffic-gen.sh
+
+# DHCP traffic runs as a Docker container (dhcp-tester) with its own loop

@@ -1,0 +1,28 @@
+# Eclipse Kura log collection
+# Tails the main Kura application log and audit log.
+# Uses multiline rules to group Java stack traces with their originating log line.
+
+logs:
+  - type: file
+    path: /var/log/kura.log
+    service: eclipse-kura
+    source: java
+    tags:
+      - app:eclipse-kura
+      - component:kura-core
+    log_processing_rules:
+      - type: multi_line
+        name: kura_multiline
+        pattern: "\\d{4}-\\d{2}-\\d{2}"
+
+  - type: file
+    path: /var/log/kura-audit.log
+    service: eclipse-kura
+    source: java
+    tags:
+      - app:eclipse-kura
+      - component:kura-audit
+    log_processing_rules:
+      - type: multi_line
+        name: kura_audit_multiline
+        pattern: "\\d{4}-\\d{2}-\\d{2}"

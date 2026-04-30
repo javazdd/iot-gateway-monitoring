@@ -1,0 +1,18 @@
+# Datadog IoT Agent — RPi4 IoT Gateway Node
+# Installed via: DD_API_KEY=<key> DD_SITE=datadoghq.com bash -c "$(curl -sL https://install.datadoghq.com/scripts/install_script_agent7.sh)" -- --iot
+#
+# The IoT agent is a lightweight variant of the full Datadog agent
+# designed for resource-constrained devices (Raspberry Pi, edge gateways).
+# It collects system metrics and logs but does NOT support integrations
+# like JMX, HTTP checks, or TCP checks — those are offloaded to a
+# remote full agent (see remote-agent-node/).
+
+api_key: <YOUR_DD_API_KEY>
+site: datadoghq.com
+
+logs_enabled: true
+
+tags:
+  - service:iot-gateway
+  - env:production
+  - location:asheville

@@ -1,0 +1,11 @@
+# Add these JVM arguments to /opt/eclipse/kura/bin/start_kura_background.sh
+# inside the java launch command, to enable remote JMX monitoring.
+# Replace 192.168.88.87 with the gateway's IP address.
+
+-Dcom.sun.management.jmxremote \
+-Dcom.sun.management.jmxremote.port=9010 \
+-Dcom.sun.management.jmxremote.rmi.port=9010 \
+-Dcom.sun.management.jmxremote.local.only=false \
+-Dcom.sun.management.jmxremote.authenticate=false \
+-Dcom.sun.management.jmxremote.ssl=false \
+-Djava.rmi.server.hostname=192.168.88.87 \

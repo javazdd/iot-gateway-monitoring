@@ -1,0 +1,53 @@
+# Remote TCP checks — verifies that key services on the IoT gateway
+# are listening and measures network-level response time.
+
+init_config:
+
+instances:
+  - name: kura_samba
+    host: 192.168.88.87
+    port: 445
+    timeout: 5
+    collect_response_time: true
+    tags:
+      - service:iot-gateway
+      - target_host:core1plus
+      - check_source:remote
+      - protocol:smb
+      - app:samba
+
+  - name: kura_osgi_console
+    host: 192.168.88.87
+    port: 5002
+    timeout: 5
+    collect_response_time: true
+    tags:
+      - service:iot-gateway
+      - target_host:core1plus
+      - check_source:remote
+      - protocol:osgi
+      - app:eclipse-kura
+
+  - name: kura_jmx
+    host: 192.168.88.87
+    port: 9010
+    timeout: 5
+    collect_response_time: true
+    tags:
+      - service:iot-gateway
+      - target_host:core1plus
+      - check_source:remote
+      - protocol:jmx
+      - app:eclipse-kura
+
+  - name: kura_mqtt
+    host: 192.168.88.87
+    port: 1883
+    timeout: 5
+    collect_response_time: true
+    tags:
+      - service:iot-gateway
+      - target_host:core1plus
+      - check_source:remote
+      - protocol:mqtt
+      - app:mosquitto
