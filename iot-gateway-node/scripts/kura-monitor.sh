@@ -232,16 +232,26 @@ if [ -n "$diskstats_line" ]; then
     send_metric "samba.disk.io_ms" "$ds_io_ms" "c" "app:samba,device:$DISK_DEV"
 fi
 
-# --- MQTT Broker ---
+# --- MQTT Broker (Kura Artemis) ---
 
 mqtt_start=$(date +%s%N)
-if timeout 3 mosquitto_pub -h localhost -p 1883 -t "monitor/ping" -m "1" -q 0 2>/dev/null; then
+if timeout 3 python3 -c "
+import socket
+s=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+s.settimeout(2)
+s.connect(('localhost',1883))
+pkt=b'\x10\x0f\x00\x04MQTT\x04\x02\x00\x1e\x00\x03mon'
+s.send(pkt)
+r=s.recv(4)
+s.close()
+exit(0 if r[0:1]==b'\x20' else 1)
+" 2>/dev/null; then
     mqtt_end=$(date +%s%N)
     mqtt_ms=$(( (mqtt_end - mqtt_start) / 1000000 ))
-    send_metric "kura.mqtt.broker.up" "1" "g" "app:mosquitto"
-    send_metric "kura.mqtt.broker.response_time_ms" "$mqtt_ms" "g" "app:mosquitto"
+    send_metric "kura.mqtt.broker.up" "1" "g" "app:kura-artemis"
+    send_metric "kura.mqtt.broker.response_time_ms" "$mqtt_ms" "g" "app:kura-artemis"
 else
-    send_metric "kura.mqtt.broker.up" "0" "g" "app:mosquitto"
+    send_metric "kura.mqtt.broker.up" "0" "g" "app:kura-artemis"
 fi
 
 # --- Connectivity ---

@@ -1,6 +1,6 @@
 # IoT Edge Gateway Monitoring with Datadog
 
-End-to-end observability for an IoT edge gateway running Eclipse Kura, Kea DHCP, Samba, and Mosquitto MQTT — monitored with Datadog across three cooperating hosts.
+End-to-end observability for an IoT edge gateway running Eclipse Kura (with its built-in Artemis MQTT broker), Kea DHCP, and Samba — monitored with Datadog across three cooperating hosts.
 
 ## Architecture
 
@@ -13,9 +13,9 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura, Kea DHCP,
  │  │   192.168.88.87      │   │   192.168.88.215   │   │  192.168.88.204│  │
  │  │                      │   │                    │   │  (Windows)     │  │
  │  │  Eclipse Kura        │◄──│  MQTT pub/sub      │   │                │  │
- │  │  Kea DHCP Server     │◄──│  DHCP DORA cycles  │   │  JMX ─────────┤──┤►:9010
- │  │  Samba (kura-share)  │◄──│  SMB R/W workloads │   │  HTTP ────────┤──┤►:443
- │  │  Mosquitto MQTT      │   │                    │   │  TCP checks ──┤──┤►:445,:1883,:5002
+ │  │   + Artemis MQTT     │◄──│  DHCP DORA cycles  │   │  JMX ─────────┤──┤►:9010
+ │  │  Kea DHCP Server     │◄──│  SMB R/W workloads │   │  HTTP ────────┤──┤►:443
+ │  │  Samba (kura-share)  │   │                    │   │  TCP checks ──┤──┤►:445,:1883,:5002
  │  │  DD IoT Agent        │   │  DD Full Agent     │   │  DD Full Agent│  │
  │  │                      │   │  (DogStatsD :8125) │   │               │  │
  │  └──────────┬───────────┘   └────────────────────┘   └───────────────┘  │
@@ -65,13 +65,14 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura, Kea DHCP,
 | Logs (local) | smbd, nmbd, per-client logs | IoT agent tails `/var/log/samba/log.*` |
 | SMB test (remote) | `smb.test.write_ms`, `smb.test.read_ms`, `smb.test.connect_ms`, throughput (KB/s) | `smb-traffic-gen.sh` on the traffic generator |
 
-### Mosquitto MQTT Broker
+### Kura Artemis MQTT Broker
 
 | Metric Source | What | How |
 |--------------|------|-----|
-| Health check (local) | `kura.mqtt.broker.up`, `kura.mqtt.broker.response_time_ms` | `kura-monitor.sh` publishes a test message |
+| Health check (local) | `kura.mqtt.broker.up`, `kura.mqtt.broker.response_time_ms` | `kura-monitor.sh` sends MQTT CONNECT/CONNACK handshake |
 | TCP (remote) | Port 1883 reachability | Full agent TCP check |
 | MQTT test (remote) | `mqtt.publish.success/failure`, `mqtt.publish.latency_ms`, `mqtt.subscribe.messages_received` | `mqtt-traffic-gen.sh` on the traffic generator publishes telemetry from 5 virtual IoT devices |
+| Kura data pipeline | Messages routed through CloudService, DataService store-and-forward | Built-in Kura processing visible in `/var/log/kura.log` |
 
 ### System & Connectivity
 
@@ -97,7 +98,7 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura, Kea DHCP,
 │   ├── samba/
 │   │   └── smb.conf                       # Samba share config
 │   ├── mosquitto/
-│   │   └── remote.conf                    # Mosquitto remote listener
+│   │   └── artemis-broker-config.md        # Kura Artemis broker REST API setup
 │   ├── kura/
 │   │   ├── jmx-args.txt                   # JVM args for remote JMX
 │   │   └── fstab-cifs-mount.txt           # TrueNAS CIFS mount
@@ -174,13 +175,25 @@ sudo chmod 600 /root/.smb_truenas
 sudo mount -a
 ```
 
-**Install Mosquitto MQTT broker**:
+**Enable Kura's built-in Artemis MQTT broker** (via REST API after first login):
 
 ```bash
-sudo apt-get install -y mosquitto mosquitto-clients
-sudo cp mosquitto/remote.conf /etc/mosquitto/conf.d/remote.conf
-sudo systemctl restart mosquitto
+# 1. Login (first time requires password change)
+curl -ks -c cookies -X POST "https://localhost/services/session/v1/login/password" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin"}'
+
+# 2. Get XSRF token
+XSRF=$(curl -ks -b cookies "https://localhost/services/session/v1/xsrfToken" | python3 -c "import json,sys;print(json.load(sys.stdin)['xsrfToken'])")
+
+# 3. Enable Artemis on 0.0.0.0:1883
+curl -ks -b cookies -X PUT \
+  "https://localhost/services/configuration/v2/configurableComponents/configurations/_update" \
+  -H "Content-Type: application/json" -H "X-XSRF-Token: $XSRF" \
+  -d '{"configs":[{"pid":"org.eclipse.kura.broker.artemis.simple.mqtt.BrokerInstance","properties":{"enabled":{"value":true,"type":"BOOLEAN"},"address":{"value":"0.0.0.0","type":"STRING"},"port":{"value":1883,"type":"INTEGER"},"user":{"value":"","type":"STRING"},"password":{"value":"","type":"PASSWORD"}}}]}'
 ```
+
+See `kura/artemis-broker-config.md` for the full REST API configuration steps including MqttDataTransport and CloudService.
 
 **Install Datadog IoT Agent**:
 
@@ -281,7 +294,7 @@ The IoT agent cannot run Python-based integrations, so `kura-monitor.sh` acts as
 1. **Checks Kura** — web UI HTTPS response, process existence, OSGi bundle count via the console
 2. **Queries Kea** — `statistic-get-all` and `lease4-get-all` via the Unix control socket
 3. **Profiles Samba** — `smbcontrol` profiling data for VFS and SMB2 protocol operations
-4. **Tests MQTT** — publishes a ping message to verify the Mosquitto broker
+4. **Tests MQTT** — sends an MQTT CONNECT/CONNACK handshake to verify the Artemis broker
 5. **Checks connectivity** — AWS, DNS resolution, gateway ping
 
 All metrics are emitted as DogStatsD UDP packets to `localhost:8125`, where the IoT agent picks them up and forwards to Datadog.
@@ -308,7 +321,7 @@ Sections:
 |----------|-----------|
 | **IoT Agent on gateway** | Full agent is too heavy for RPi4. IoT agent handles system metrics + log collection. |
 | **Remote JMX from a separate host** | IoT agent lacks JMXFetch. A full agent on another host connects to the gateway's JMX port over the network. |
-| **Standalone Mosquitto** | Kura's built-in Artemis MQTT broker is difficult to configure programmatically. A standalone Mosquitto on port 1883 is simpler and immediately functional. |
+| **Kura's Artemis MQTT broker** | Kura's built-in Artemis broker handles all MQTT traffic. This means Kura actively processes messages through its CloudService and DataService pipeline (store-and-forward, birth certificates, control topic subscriptions), making the simulation realistic. Configured via Kura REST API. |
 | **TrueNAS-backed Samba share** | RPi4 uses an SD card. Constant R/W from Samba and traffic tests would cause wear. CIFS-mounting a TrueNAS SSD share solves this. |
 | **Kea in raw socket mode** | UDP socket mode cannot broadcast DHCPOFFER responses (`sendmsg()` returns EACCES). Raw socket mode handles broadcast correctly. |
 | **DHCP simulator in Docker** | Isolates the Python DHCP client. Uses `--network=host` to stay on the LAN L2 segment for broadcast reception. |
