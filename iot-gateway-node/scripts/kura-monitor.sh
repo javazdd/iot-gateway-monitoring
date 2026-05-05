@@ -232,19 +232,57 @@ if [ -n "$diskstats_line" ]; then
     send_metric "samba.disk.io_ms" "$ds_io_ms" "c" "app:samba,device:$DISK_DEV"
 fi
 
-# --- MQTT Broker (Kura Artemis) ---
+# --- Directory Check (Samba shares) ---
 
+SHARE_DIR="/srv/samba/share"
+if [ -d "$SHARE_DIR" ]; then
+    dir_files=$(find "$SHARE_DIR" -type f 2>/dev/null | wc -l)
+    dir_folders=$(find "$SHARE_DIR" -type d 2>/dev/null | wc -l)
+    dir_bytes=$(du -sb "$SHARE_DIR" 2>/dev/null | awk '{print $1}')
+    send_metric "system.disk.directory.files" "$dir_files" "g" "directory:$SHARE_DIR"
+    send_metric "system.disk.directory.folders" "$dir_folders" "g" "directory:$SHARE_DIR"
+    send_metric "system.disk.directory.bytes" "${dir_bytes:-0}" "g" "directory:$SHARE_DIR"
+
+    # Most recently modified file age
+    newest_file=$(find "$SHARE_DIR" -type f -printf "%T@\n" 2>/dev/null | sort -rn | head -1)
+    if [ -n "$newest_file" ]; then
+        now_epoch=$(date +%s)
+        newest_epoch=$(printf "%.0f" "$newest_file")
+        modified_ago=$((now_epoch - newest_epoch))
+        send_metric "system.disk.directory.file.modified_sec_ago" "$modified_ago" "g" "directory:$SHARE_DIR"
+    fi
+
+    # Oldest file age
+    oldest_file=$(find "$SHARE_DIR" -type f -printf "%T@\n" 2>/dev/null | sort -n | head -1)
+    if [ -n "$oldest_file" ]; then
+        oldest_epoch=$(printf "%.0f" "$oldest_file")
+        oldest_ago=$((now_epoch - oldest_epoch))
+        send_metric "system.disk.directory.file.oldest_modified_sec_ago" "$oldest_ago" "g" "directory:$SHARE_DIR"
+    fi
+
+    # Largest file size
+    largest_file_bytes=$(find "$SHARE_DIR" -type f -printf "%s\n" 2>/dev/null | sort -rn | head -1)
+    send_metric "system.disk.directory.file.bytes" "${largest_file_bytes:-0}" "g" "directory:$SHARE_DIR"
+
+    # Service check: directory exists
+    send_metric "system.disk.directory.exists" "1" "g" "directory:$SHARE_DIR"
+else
+    send_metric "system.disk.directory.exists" "0" "g" "directory:$SHARE_DIR"
+fi
+
+# --- MQTT Broker ---
 mqtt_start=$(date +%s%N)
 if timeout 3 python3 -c "
-import socket
+import socket,struct,time
 s=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
 s.settimeout(2)
-s.connect(('localhost',1883))
-pkt=b'\x10\x0f\x00\x04MQTT\x04\x02\x00\x1e\x00\x03mon'
+s.connect(("localhost",1883))
+# MQTT CONNECT packet (minimal)
+pkt=b"\x10\x0f\x00\x04MQTT\x04\x02\x00\x1e\x00\x03mon"
 s.send(pkt)
 r=s.recv(4)
 s.close()
-exit(0 if r[0:1]==b'\x20' else 1)
+exit(0 if r[0:1]==b"\x20" else 1)
 " 2>/dev/null; then
     mqtt_end=$(date +%s%N)
     mqtt_ms=$(( (mqtt_end - mqtt_start) / 1000000 ))
@@ -253,7 +291,6 @@ exit(0 if r[0:1]==b'\x20' else 1)
 else
     send_metric "kura.mqtt.broker.up" "0" "g" "app:kura-artemis"
 fi
-
 # --- Connectivity ---
 
 aws_check=$(curl -so /dev/null --connect-timeout 3 -w "%{http_code}" https://sts.amazonaws.com/ 2>/dev/null)

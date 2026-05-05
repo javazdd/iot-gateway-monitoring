@@ -61,6 +61,7 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura (with its 
 | Metric Source | What | How |
 |--------------|------|-----|
 | `smbstatus` / `smbcontrol` (local) | VFS syscall counts (pread/pwrite/fsync/open/close/stat/...), SMB2 protocol ops (read/write/create/find/lock/...), smbd loop metrics, share disk usage, file counts, 1MB R/W throughput | `kura-monitor.sh` via DogStatsD |
+| Directory check (local) | `system.disk.directory.files`, `system.disk.directory.bytes`, `system.disk.directory.folders`, file ages (`modified_sec_ago`, `oldest_modified_sec_ago`), largest file size, directory existence | `kura-monitor.sh` monitors `/srv/samba/share` |
 | TCP (remote) | Port 445 reachability and response time | Full agent TCP check |
 | Logs (local) | smbd, nmbd, per-client logs | IoT agent tails `/var/log/samba/log.*` |
 | SMB test (remote) | `smb.test.write_ms`, `smb.test.read_ms`, `smb.test.connect_ms`, throughput (KB/s) | `smb-traffic-gen.sh` on the traffic generator |
@@ -90,6 +91,7 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura (with its 
 │   ├── datadog-agent/
 │   │   ├── datadog.yaml                   # IoT agent main config
 │   │   └── conf.d/
+│   │       ├── directory.d/conf.yaml      # Samba share file/directory monitoring
 │   │       ├── kura_logs.d/conf.yaml      # Kura log collection
 │   │       ├── kea_logs.d/conf.yaml       # Kea DHCP log collection
 │   │       └── samba_logs.d/conf.yaml     # Samba log collection
@@ -97,9 +99,8 @@ End-to-end observability for an IoT edge gateway running Eclipse Kura (with its 
 │   │   └── kea-dhcp4.conf                 # Kea DHCP server config
 │   ├── samba/
 │   │   └── smb.conf                       # Samba share config
-│   ├── mosquitto/
-│   │   └── artemis-broker-config.md        # Kura Artemis broker REST API setup
 │   ├── kura/
+│   │   ├── artemis-broker-config.md       # Kura Artemis broker REST API setup
 │   │   ├── jmx-args.txt                   # JVM args for remote JMX
 │   │   └── fstab-cifs-mount.txt           # TrueNAS CIFS mount
 │   ├── systemd/
@@ -218,6 +219,8 @@ sudo chmod +x /usr/local/bin/kura-monitor.sh
 #   * * * * * /usr/local/bin/kura-monitor.sh
 #   * * * * * sleep 30 && /usr/local/bin/kura-monitor.sh
 ```
+
+> The monitoring script includes a **directory check** section that reports file/directory stats for `/srv/samba/share` using the same metric names as the official Datadog Directory integration (`system.disk.directory.*`). Since the IoT Agent doesn't support Python-based integrations, metrics are sent via DogStatsD. The `directory.d/conf.yaml` in this repo documents the intended configuration.
 
 **Open firewall ports** (Kura manages iptables with a default DROP policy):
 

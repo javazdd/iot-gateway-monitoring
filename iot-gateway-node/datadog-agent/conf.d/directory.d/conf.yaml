@@ -1,0 +1,23 @@
+## Directory Check Configuration
+## Note: The Datadog IoT Agent does not support the native Python-based
+## directory integration. These metrics are collected via the kura-monitor.sh
+## DogStatsD bridge script using the same metric names as the official check:
+##
+##   system.disk.directory.files          - Number of files
+##   system.disk.directory.folders        - Number of subdirectories
+##   system.disk.directory.bytes          - Total directory size in bytes
+##   system.disk.directory.file.bytes     - Largest file size in bytes
+##   system.disk.directory.file.modified_sec_ago       - Newest file age (seconds)
+##   system.disk.directory.file.oldest_modified_sec_ago - Oldest file age (seconds)
+##   system.disk.directory.exists         - 1 if accessible, 0 otherwise
+##
+## Tags applied: directory:/srv/samba/share
+
+init_config:
+
+instances:
+  - directory: "/srv/samba/share"
+    name: "kura-samba-share"
+    pattern: "*"
+    recursive: true
+    countonly: false
